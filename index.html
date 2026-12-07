@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070b10">
+<meta name="description" content="Browser console for the ELEC 290 laser link: two independent ends, serial over Web Serial.">
+<title>Laser Link Console — ELEC 290</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="22" height="22">
+        <circle cx="6" cy="16" r="3.1" fill="currentColor"/>
+        <circle cx="26" cy="16" r="3.1" fill="currentColor" opacity=".45"/>
+        <path d="M10.2 16h11.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="2.4 3.2"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h1>Laser Link Console</h1>
+      <p>ELEC 290 · Team 1 · 1000 Hz optical link</p>
+    </div>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="Which end of the link">
+    <button class="tab" role="tab" data-end="A" aria-selected="false" aria-controls="panel-A" tabindex="-1">
+      <span class="letter">A</span>
+      <span class="tab-meta">
+        <span class="tab-name">Transmission Module</span>
+        <span class="tab-sub">not connected</span>
+      </span>
+      <span class="tab-dot"></span>
+    </button>
+    <button class="tab" role="tab" data-end="B" aria-selected="false" aria-controls="panel-B" tabindex="-1">
+      <span class="letter">B</span>
+      <span class="tab-meta">
+        <span class="tab-name">Receiver Module</span>
+        <span class="tab-sub">not connected</span>
+      </span>
+      <span class="tab-dot"></span>
+    </button>
+  </nav>
+
+  <div class="top-right">
+    <span class="chip muted" id="browserChip">checking Web Serial…</span>
+    <button id="aimBtn" class="ghost small" aria-pressed="false" title="Aim the real link: End A transmits, End B reads the beam">Aim mode</button>
+    <button id="exportBtn" class="ghost" title="Download this end's received messages as JSON">Export</button>
+  </div>
+</header>
+
+<main class="panels" id="panels"></main>
+
+<footer>
+  <label class="toggle"><input type="checkbox" id="poll" checked> <span>Poll <code>/stat</code> every 3 s</span></label>
+  <span class="sep"></span>
+  <span class="note">Leave <code>/plain</code> <b>off</b> — the console reads the full framed block.</span>
+  <span class="sep"></span>
+  <span class="note">One owner per port: close the Arduino IDE Serial Monitor.</span>
+</footer>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<noscript>
+  <p class="noscript">This console needs JavaScript and Web Serial. Open it in Chrome or Edge.</p>
+</noscript>
+
+<template id="endTemplate">
+  <section class="panel" role="tabpanel">
+    <div class="grid">
+
+      <div class="linkbar" data-work>
+        <span class="mini">Link rate</span>
+        <input class="rate-input" data-ui="rateInput" type="number" inputmode="numeric" min="150" max="115200" step="50" value="1000" aria-label="Link rate in hertz">
+        <span class="rate-unit">Hz</span>
+        <button class="ghost small" data-ui="rateSet">Apply</button>
+        <span class="hint rate-hint">Writes /hz to the ports on this end, and again whenever one connects.</span>
+      </div>
+
+      <!-- ============ TRANSMITTER ============ -->
+      <section class="card card--tx">
+        <div class="card-head">
+          <span class="dot" data-ui="txDot"></span>
+          <h2>Transmitter</h2>
+          <span class="port" data-ui="txPort">no port</span>
+          <button class="primary small" data-ui="txConnect">Connect</button>
+        </div>
+
+        <div class="aim-only aim-tx">
+          <div class="aim-modes" role="group" aria-label="Aim beam mode">
+            <button data-aim-mode="steady">Steady beam</button>
+            <button data-aim-mode="beacon">Beacon 5 Hz</button>
+            <button data-aim-mode="fast">Beacon 10 Hz</button>
+            <button data-aim-mode="off">Beam off</button>
+          </div>
+          <p class="hint">Aiming aid only. <span class="aim-now" data-ui="aimModeNow">beam state unknown</span></p>
+        </div>
+
+        <div class="row" data-work>
+          <button class="arm" data-ui="armBtn" disabled>Laser: unknown</button>
+          <span class="hint" data-ui="txHint">Arm the laser, then type.</span>
+        </div>
+
+        <div class="composer" data-work>
+          <textarea data-ui="msg" rows="4" maxlength="512" spellcheck="false"
+                    placeholder="Type the message to send…"></textarea>
+          <div class="composer-foot">
+            <span class="count" data-ui="count">0 / 512</span>
+            <div class="composer-actions">
+              <button class="ghost small" data-ui="imageBtn" type="button" title="Paste an image and send it through the laser">Image</button>
+              <button class="primary" data-ui="sendBtn" disabled>Send&nbsp;&nbsp;⌘⏎</button>
+            </div>
+          </div>
+          <div class="progress"><div data-ui="bar"></div></div>
+        </div>
+
+        <div class="quick" data-quick="tx" data-work>
+          <button data-cmd="/stat">/stat</button>
+          <button data-cmd="/square on">square on</button>
+          <button data-cmd="/square off">square off</button>
+          <button data-cmd="/blink on">blink on</button>
+          <button data-cmd="/blink off">blink off</button>
+        </div>
+
+        <p class="mini">Serial log</p>
+        <pre class="console" data-ui="txLog" aria-label="Transmitter serial log"></pre>
+
+        <dialog class="image-dialog" data-ui="imageDialog" aria-label="Send an image">
+          <div class="image-head">
+            <h3>Send an image</h3>
+            <button class="ghost small" data-ui="imageClose" type="button">Close</button>
+          </div>
+          <div class="image-body">
+            <div class="image-drop" data-ui="imageDrop" tabindex="0">
+              <canvas data-ui="imagePreview" hidden></canvas>
+              <p class="image-placeholder" data-ui="imagePlaceholder">Paste an image with Ctrl+V<br><span>or drop one here</span></p>
+            </div>
+            <div class="image-side">
+              <label class="image-size">
+                <span class="mini">Quality</span>
+                <select data-ui="imageFormat">
+                  <option value="photo" selected>Photo · JPEG · smallest</option>
+                  <option value="color">Colour · 256 colours</option>
+                  <option value="mono">Black &amp; white · fastest</option>
+                </select>
+              </label>
+              <label class="image-size" data-ui="qualityRow" hidden>
+                <span class="mini">JPEG quality</span>
+                <input type="range" min="30" max="95" step="5" value="70" data-ui="imageQuality" aria-label="JPEG quality">
+              </label>
+              <label class="image-size">
+                <span class="mini">Size</span>
+                <select data-ui="imageSize">
+                  <option value="small">64 × 60 · fastest</option>
+                  <option value="medium">96 × 72</option>
+                  <option value="large" selected>128 × 96 · default</option>
+                  <option value="hd">192 × 144 · sharper</option>
+                  <option value="full">256 × 192 · largest</option>
+                </select>
+              </label>
+              <p class="hint" data-ui="imageMeta">No image yet.</p>
+              <div class="image-actions">
+                <button class="ghost small" data-ui="imageClear" type="button" disabled>Clear</button>
+                <button class="primary small" data-ui="imageSend" type="button" disabled>Send image</button>
+              </div>
+              <div class="image-progress" data-ui="imageProgress" hidden>
+                <div class="progress"><div data-ui="imageBar"></div></div>
+                <span class="hint" data-ui="imageStatus"></span>
+              </div>
+            </div>
+          </div>
+        </dialog>
+      </section>
+
+      <!-- ============ RECEIVER ============ -->
+      <section class="card card--rx">
+        <div class="card-head">
+          <span class="dot" data-ui="rxDot"></span>
+          <h2>Receiver</h2>
+          <span class="port" data-ui="rxPort">no port</span>
+          <button class="primary small" data-ui="rxConnect">Connect</button>
+        </div>
+
+        <div class="aim-only aim-rx" data-ui="aimPanel">
+          <div class="aim-readout">
+            <span class="aim-pct" data-ui="aimPct">--</span>
+            <span class="aim-pct-sign">%</span>
+            <span class="aim-verdict" data-ui="aimVerdict">waiting</span>
+          </div>
+          <div class="aim-bar"><div class="aim-fill" data-ui="aimFill"></div></div>
+          <p class="hint" data-ui="aimRxHint">Waiting for a LASER line from the aiming aid receiver.</p>
+        </div>
+
+        <p class="mini" data-work>Received messages</p>
+
+        <div class="badges" data-work>
+          <span class="badge warn" data-ui="linkBadge">receiver offline</span>
+          <span class="badge muted" data-ui="polBadge">polarity ?</span>
+          <span class="badge muted" data-ui="statBadge">msgs 0 · crc 0 · lost 0</span>
+        </div>
+
+        <div class="feed" data-ui="feed" data-work aria-live="polite">
+          <div class="empty" data-ui="feedEmpty">
+            <span class="empty-glyph" aria-hidden="true">⌁</span>
+            No messages yet. Arm the laser and send something.
+          </div>
+        </div>
+
+        <div class="quick" data-quick="rx" data-work>
+          <button data-cmd="/stat">/stat</button>
+          <button data-cmd="/plain on">plain on</button>
+          <button data-cmd="/plain off">plain off</button>
+          <button data-cmd="/raw off">raw off</button>
+          <button data-cmd="/invert on">invert on</button>
+          <button data-cmd="/invert off">invert off</button>
+        </div>
+
+        <div class="quick aim-only" data-aim-quick="rx">
+          <button data-aim-cmd="/flip">flip</button>
+          <button data-aim-cmd="/probe">probe</button>
+          <button data-aim-cmd="/scan">scan</button>
+          <button data-aim-cmd="/quiet">quiet</button>
+          <button data-aim-cmd="/loud">loud</button>
+          <button data-aim-cmd="/stat">/stat</button>
+        </div>
+
+        <p class="mini">Serial log</p>
+        <pre class="console" data-ui="rxLog" aria-label="Receiver serial log"></pre>
+      </section>
+
+    </div>
+  </section>
+</template>
+
+<script src="parser.js"></script>
+<script src="image.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
