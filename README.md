@@ -108,6 +108,20 @@ on the first **Connect** for each origin, then remembers it.
 - A message starting with `/` is sent as `/hex …` so the sketch does not read it as a command.
 - `Export log` downloads everything received as JSON.
 
+## Firmware
+
+The two ESP32 sketches this console talks to:
+
+| Sketch | End |
+|---|---|
+| `firmware/transmitter_esp32/transmitter_esp32.ino` | A — GPIO17 keys the laser driver, D4 mirrors the beam |
+| `firmware/receiver_esp32/receiver_esp32.ino` | B — LM311 output on GPIO16, decodes and prints |
+
+Open either in the Arduino IDE (board **ESP32 Dev Module**, Serial Monitor 115200 baud, line ending
+"Newline"). The IDE needs each sketch in a folder of the same name, so leave them where they are, and
+give both boards the same `LINK_HZ`. The aim sketches the console also drives are
+`aim_tx_esp32.ino` and `aim_rx_esp32.ino`; the working pair above is not modified by them.
+
 ## Files
 
 | File | Job |
